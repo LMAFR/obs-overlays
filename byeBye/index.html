@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>See You Soon</title>
+  <style>
+    :root {
+      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      --size: 36px;
+      --bg: #010101;
+      --text: #55ffff;
+      --shadow: 0 10px 30px rgba(0,0,0,0.55);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    #background-image {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      z-index: 0;
+      animation: decodeDisappear 4s linear 0s 1 forwards;
+    }
+
+    @keyframes decodeDisappear {
+      0% {
+        clip-path: inset(0% 0 0% 0);
+        opacity: 1;
+      }
+      100% {
+        clip-path: inset(100% 0 0% 0);
+        opacity: 1;
+      }
+    }
+
+    #glitch-overlay {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .glitch-char {
+      position: absolute;
+      font-family: var(--mono);
+      font-size: 20px;
+      color: var(--text);
+      opacity: 1;
+      transition: opacity 0.2s ease-out, color 0.3s ease-out;
+    }
+
+    #label {
+      position: fixed;
+      bottom: 2rem;
+      left: 2rem;
+      font-family: var(--mono);
+      font-size: var(--size);
+      color: var(--text);
+      text-shadow: var(--shadow);
+      padding: 12px 18px;
+      border-radius: 18px;
+      background: rgba(0,0,0,0.22);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 10;
+      transition: opacity 0.1s ease-out;
+    }
+
+    @keyframes labelGlitch {
+      0%, 100% { opacity: 1; }
+      25% { opacity: 0; }
+      50% { opacity: 1; }
+      75% { opacity: 0.3; }
+    }
+
+    #label.glitching {
+      animation: labelGlitch 0.15s ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <img id="background-image" src="logo.png" alt="Background">
+  <div id="glitch-overlay"></div>
+  <div id="label">See you soon!</div>
+
+  <script>
+    const glitchOverlay = document.getElementById('glitch-overlay');
+    const bgImage = document.getElementById('background-image');
+    const chars = '01';
+    const CHAR_SIZE = 20; // Adjust this to control character size (in pixels)
+    const CHAR_SPACING = 25; // Spacing between characters (in pixels)
+    
+    let logoPixels = [];
+    
+    // Get image dimensions and position
+    function getImageBounds() {
+      const rect = bgImage.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height
+      };
+    }
+    
+    // Detect logo pixels (non-background pixels)
+    function detectLogoPixels() {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const bounds = getImageBounds();
+      
+      canvas.width = bgImage.naturalWidth;
+      canvas.height = bgImage.naturalHeight;
+      ctx.drawImage(bgImage, 0, 0);
+      
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const pixels = imageData.data;
+      
+      // Sample pixels to find logo positions (every 5th pixel for performance)
+      for (let y = 0; y < canvas.height; y += 5) {
+        for (let x = 0; x < canvas.width; x += 5) {
+          const idx = (y * canvas.width + x) * 4;
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+          const a = pixels[idx + 3];
+          
+          // Check if pixel is not background color (#010101) and not transparent
+          if (a > 10 && (r > 5 || g > 5 || b > 5)) {
+            logoPixels.push({
+              x: x / canvas.width,
+              y: y / canvas.height
+            });
+          }
+        }
+      }
+    }
+    
+    function createGlitchChar(bounds, progress) {
+      if (logoPixels.length === 0) return;
+      
+      // Filter pixels that are in the current decoding line
+      const lineThickness = 0.03;
+      const availablePixels = logoPixels.filter(p => {
+        const diff = p.y - progress;
+        return diff >= 0 && diff < lineThickness;
+      });
+      
+      if (availablePixels.length === 0) return;
+      
+      // Find the min and max X coordinates where logo pixels exist
+      const xCoords = availablePixels.map(p => p.x);
+      const minX = Math.min(...xCoords);
+      const maxX = Math.max(...xCoords);
+      
+      // Calculate how many characters fit across the logo width
+      const logoWidth = (maxX - minX) * bounds.width;
+      const numChars = Math.floor(logoWidth / CHAR_SPACING);
+      
+      // Create evenly-spaced characters across the line
+      for (let i = 0; i < numChars; i++) {
+        const xPos = minX + (i / numChars) * (maxX - minX);
+        
+        const char = document.createElement('div');
+        char.className = 'glitch-char';
+        char.textContent = chars[Math.floor(Math.random() * chars.length)];
+        char.style.fontSize = CHAR_SIZE + 'px';
+        
+        char.style.left = (bounds.left + xPos * bounds.width) + 'px';
+        char.style.top = (bounds.top + progress * bounds.height) + 'px';
+        
+        glitchOverlay.appendChild(char);
+        
+        // Random delay between 0 and 1000ms before disappearing
+        const randomDelay = Math.random() * 1000;
+        setTimeout(() => {
+          char.style.color = '#010101'; // Dark/grave red
+          setTimeout(() => {
+            char.style.opacity = '0';
+            setTimeout(() => char.remove(), 200); // Remove after fade
+          }, 300); // Wait for color transition
+        }, randomDelay);
+      }
+    }
+    
+    // Wait for image to load
+    bgImage.onload = startDecoding;
+    if (bgImage.complete) startDecoding();
+    
+    function startDecoding() {
+      detectLogoPixels();
+      
+      const duration = 4000; // 4 seconds - matches CSS animation
+      const delay = 50; // 0.05 second delay after disappear effect starts
+      
+      // Wait for the delay before starting
+      setTimeout(() => {
+        const startTime = Date.now();
+        
+        const glitchInterval = setInterval(() => {
+          const elapsed = Date.now() - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          const bounds = getImageBounds();
+          
+          // Create glitch characters across the current line
+          createGlitchChar(bounds, progress);
+          
+          if (progress >= 1) {
+            clearInterval(glitchInterval);
+            // Trigger label burnout effect after logo disappears
+            setTimeout(() => {
+              burnoutLabel();
+            }, 200);
+          }
+        }, 30);
+      }, delay);
+    }
+
+    function burnoutLabel() {
+      const label = document.getElementById('label');
+      let glitchCount = 0;
+      
+      const glitchInterval = setInterval(() => {
+        label.classList.add('glitching');
+        
+        setTimeout(() => {
+          label.classList.remove('glitching');
+          glitchCount++;
+          
+          if (glitchCount >= 3) {
+            clearInterval(glitchInterval);
+            // Fade out like a burned lightbulb
+            setTimeout(() => {
+              label.style.opacity = '0.8';
+              setTimeout(() => {
+                label.style.opacity = '0.3';
+                setTimeout(() => {
+                  label.style.opacity = '0';
+                }, 50);
+              }, 50);
+            }, 100);
+          }
+        }, 150);
+      }, 300);
+    }
+  </script>
+
+</body>
+</html>

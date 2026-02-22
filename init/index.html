@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Starting Soon Timer</title>
+  <style>
+    :root {
+      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      --size: 36px;
+      --bg: #010101;
+      --text: #55ffff;
+      --shadow: 0 10px 30px rgba(0,0,0,0.55);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    #background-image {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: fixed;
+      right: 2rem;
+      bottom: 2rem;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      width: auto;
+      height: auto;
+      pointer-events: none;
+      z-index: 10;
+    }
+    /* Interference animation */
+    @keyframes interference {
+      0% { filter: none; }
+      10% { filter: blur(2px); }
+      20% { filter: blur(0.5px); }
+      30% { filter: blur(3px); }
+      40% { filter: blur(1px); }
+      50% { filter: blur(2px); }
+      60% { filter: blur(0.5px); }
+      70% { filter: blur(2px); }
+      80% { filter: blur(1px); }
+      90% { filter: blur(3px); }
+      100% { filter: none; }
+    }
+    #timer.interference, #label.interference {
+      animation: interference 1s linear 0s infinite;
+    }
+
+    #timer {
+      font-family: var(--mono);
+      font-size: var(--size);
+      color: var(--text);
+      text-shadow: var(--shadow);
+      letter-spacing: 0.06em;
+      padding: 12px 18px;
+      border-radius: 18px;
+      background: rgba(0,0,0,0.22);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    #label {
+      position: fixed;
+      bottom: 2rem;
+      left: 2rem;
+      font-family: var(--mono);
+      font-size: var(--size);
+      color: var(--text);
+      text-shadow: var(--shadow);
+      padding: 12px 18px;
+      border-radius: 18px;
+      background: rgba(0,0,0,0.22);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <img id="background-image" src="logo.png" alt="Background">
+  <div id="label">Starting soon...</div>
+  <div class="wrap">
+    <div id="timer">05:00</div>
+  </div>
+
+  <script>
+    // ===== Config =====
+    // Default countdown length (seconds) if nothing else is provided:
+    const DEFAULT_SECONDS = 5 * 60;
+
+    // Supports:
+    // 1) Query params:
+    //    index.html?seconds=300
+    //    index.html?minutes=5
+    // 2) Or a plain-text file "duration.txt" containing:
+    //    05:00   OR  300
+    //
+    // When timer reaches 0, it will show 00:00 and keep it there.
+
+    const el = document.getElementById('timer');
+
+    function parseQuerySeconds() {
+      const url = new URL(window.location.href);
+      const s = url.searchParams.get('seconds');
+      const m = url.searchParams.get('minutes');
+      if (s && !isNaN(Number(s))) return Math.max(0, Math.floor(Number(s)));
+      if (m && !isNaN(Number(m))) return Math.max(0, Math.floor(Number(m) * 60));
+      return null;
+    }
+
+    function parseTextToSeconds(text) {
+      const t = (text || '').trim();
+      if (!t) return null;
+
+      // "MM:SS" or "HH:MM:SS"
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(t)) {
+        const parts = t.split(':').map(Number);
+        if (parts.some(n => Number.isNaN(n))) return null;
+
+        if (parts.length === 2) {
+          const [mm, ss] = parts;
+          return mm * 60 + ss;
+        }
+        const [hh, mm, ss] = parts;
+        return hh * 3600 + mm * 60 + ss;
+      }
+
+      // plain seconds "300"
+      if (/^\d+$/.test(t)) return Number(t);
+
+      return null;
+    }
+
+    async function loadDurationFromFile() {
+      try {
+        const res = await fetch('duration.txt', { cache: 'no-store' });
+        if (!res.ok) return null;
+        const txt = await res.text();
+        return parseTextToSeconds(txt);
+      } catch {
+        return null;
+      }
+    }
+
+    function format(secs) {
+      secs = Math.max(0, Math.floor(secs));
+      const hh = Math.floor(secs / 3600);
+      const mm = Math.floor((secs % 3600) / 60);
+      const ss = secs % 60;
+
+      if (hh > 0) {
+        return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+      }
+      return `${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+    }
+
+    function startCountdown(totalSeconds) {
+      const end = Date.now() + totalSeconds * 1000;
+
+      const tick = () => {
+        const remaining = Math.ceil((end - Date.now()) / 1000);
+        el.textContent = format(remaining);
+        if (remaining <= 0) {
+          el.textContent = format(0);
+          el.classList.add('interference');
+          document.getElementById('label').classList.add('interference');
+          return; // stop at 00:00
+        }
+        requestAnimationFrame(() => setTimeout(tick, 250));
+      };
+
+      tick();
+    }
+
+    function animateLabelDots() {
+      const label = document.getElementById('label');
+      const baseText = 'Starting soon';
+      let dotCount = 1;
+      
+      setInterval(() => {
+        label.textContent = baseText + '.'.repeat(dotCount);
+        dotCount = (dotCount % 3) + 1;
+      }, 1000);
+    }
+
+    (async () => {
+      const q = parseQuerySeconds();
+      const fromFile = await loadDurationFromFile();
+      const seconds = (q ?? fromFile ?? DEFAULT_SECONDS);
+      startCountdown(seconds);
+      animateLabelDots();
+    })();
+  </script>
+</body>
+</html>
